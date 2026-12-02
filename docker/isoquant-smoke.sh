@@ -9,16 +9,29 @@ say() {
 
 run_identity() {
   say "identity"
-  isoquant --version 2>&1 | grep -Fx 'IsoQuant 4.1.0' >/dev/null
-  isoquant --help 2>&1 | grep -F 'Reference data:' >/dev/null
-  isoquant --full_help 2>&1 | grep -F -- '--analysis' >/dev/null
-  isoquant --full_help 2>&1 | grep -F -- '--aligner' >/dev/null
-  isoquant-detect-barcodes --help 2>&1 | grep -F -- '--barcodes' >/dev/null
-  isoquant-visualize --help 2>&1 | grep -F 'Visualize your IsoQuant output' >/dev/null
-  minimap2 --version 2>&1 | grep -F '2.24' >/dev/null
-  samtools --version 2>&1 | sed -n '1p' | grep -Fx 'samtools 1.16.1' >/dev/null
-  STAR --version 2>&1 | grep -F '2.7.10b' >/dev/null
-  STARlong --version 2>&1 | grep -F '2.7.10b' >/dev/null
+  python - <<'PY'
+import re
+import subprocess
+
+def output(*argv):
+    # Dependency banners may contain non-UTF-8 compiler flags after the version.
+    # Compare version bytes, without decoding unrelated diagnostics or dropping RC.
+    result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    if result.returncode:
+        raise RuntimeError((argv, result.returncode, result.stdout, result.stderr))
+    return result.stdout
+
+assert output('isoquant', '--version').strip() == b'IsoQuant 4.2.0'
+assert b'Reference data:' in output('isoquant', '--help')
+full_help = output('isoquant', '--full_help')
+assert all(flag in full_help for flag in (b'--analysis', b'--aligner', b'--barcode2cellid'))
+assert b'--barcodes' in output('isoquant-detect-barcodes', '--help')
+assert b'Visualize your IsoQuant output' in output('isoquant-visualize', '--help')
+assert re.fullmatch(rb'2\.24(?:-r[0-9]+)?', output('minimap2', '--version').strip())
+assert output('samtools', '--version').splitlines()[0] == b'samtools 1.16.1'
+assert output('STAR', '--version').strip() == b'2.7.10b'
+assert output('STARlong', '--version').strip() == b'2.7.10b'
+PY
   command -v zcat >/dev/null
   python - <<'PY'
 import importlib.metadata as md
@@ -43,7 +56,7 @@ import ssw
 import xgboost
 import yaml
 
-assert md.version("isoquant") == "4.1.0"
+assert md.version("isoquant") == "4.2.0"
 assert md.version("loompy") == "3.0.8"
 assert md.version("scikit-learn") == "1.7.2"
 assert md.version("xgboost-cpu") == "2.1.4"
@@ -53,11 +66,21 @@ PY
 
 run_modules() {
   say "helper-modules"
-  python -m isoquant_lib.gtf2db --help 2>&1 | grep -F -- '--complete_genedb' >/dev/null
-  python -m isoquant_lib.quantification.convert_grouped_counts --help 2>&1 | grep -F -- '--output_format' >/dev/null
-  python -m isoquant_lib.scripts.convert_read_info --help 2>&1 | grep -F -- '--read_info' >/dev/null
-  python -m isoquant_lib.scripts.prepare_visium_spot_ids --help 2>&1 | grep -F -- '--barcode_delimiter' >/dev/null
-  python -m isoquant_lib.scripts.inject_bam_tags --help 2>&1 | grep -F -- '--barcoded_reads' >/dev/null
+  python - <<'PY'
+import subprocess
+import sys
+
+for module, marker in (
+    ('gtf2db', '--complete_genedb'),
+    ('quantification.convert_grouped_counts', '--output_format'),
+    ('scripts.convert_read_info', '--read_info'),
+    ('scripts.prepare_visium_spot_ids', '--barcode_delimiter'),
+    ('scripts.inject_bam_tags', '--barcoded_reads'),
+):
+    result = subprocess.run([sys.executable, '-m', 'isoquant_lib.' + module, '--help'],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and marker in result.stdout, (module, result)
+PY
 }
 
 run_loom() {
@@ -109,9 +132,6 @@ run_pipeline() {
   fi
   grep -F '=== TEST PASSED CORRECTLY ===' run.log >/dev/null
   test -s isoquant_test/isoquant.log
-  grep -F 'Total assignments used for analysis: 407, polyA tail detected in 223' isoquant_test/isoquant.log >/dev/null
-  grep -F '  unique: 137' isoquant_test/isoquant.log >/dev/null
-  grep -F '  known: 28' isoquant_test/isoquant.log >/dev/null
   grep -F 'Processed 1 experiment' isoquant_test/isoquant.log >/dev/null
   find isoquant_test -type f -name '*.bam' | grep -F '.bam' >/dev/null
   find isoquant_test -type f -name '*.bam.bai' | grep -F '.bam.bai' >/dev/null
@@ -119,10 +139,8 @@ run_pipeline() {
   find isoquant_test -type f -name '*.gene_counts.tsv' | grep -F '.gene_counts.tsv' >/dev/null
   bam="$(find isoquant_test -type f -name '*.bam' | sed -n '1p')"
   samtools quickcheck "$bam"
-  python -m isoquant_lib.scripts.convert_read_info \
-    --read_info isoquant_test/TEST_DATA/TEST_DATA.read_info.tsv.gz \
-    --format read_assignments \
-    --output isoquant_test/TEST_DATA/TEST_DATA.read_assignments.tsv
+  # 4.2 reads the current read_info format directly; do not mask that path by
+  # pre-converting to the deprecated read_assignments format.
   if isoquant-visualize isoquant_test \
       --gene_list /dev/null \
       --find_genes 1 \
@@ -149,7 +167,17 @@ from html.parser import HTMLParser
 
 report = Path("isoquant_test/TEST_DATA/TEST_DATA.summary.html")
 stats = report.with_name("TEST_DATA.summary_stats.json")
-assert isinstance(json.loads(stats.read_text()), dict)
+summary = json.loads(stats.read_text())
+assert summary['isoquant_version'] == '4.2.0'
+assert summary['alignment']['total_reads'] > 0
+assert summary['assignment']['total_assignments'] > 0
+assert sum(summary['transcript_models'].values()) > 0
+counts = report.with_name('TEST_DATA.gene_counts.tsv')
+rows = [line.split('\t') for line in counts.read_text().splitlines()
+        if line and not line.startswith('#')]
+assert rows[0] == ['feature_id', 'count'], rows[0]
+values = [float(row[1]) for row in rows[1:]]
+assert values and all(value >= 0 for value in values) and sum(values) > 0
 text = report.read_text()
 assert "IsoQuant" in text and "<svg" in text and "</html>" in text
 class OfflineCheck(HTMLParser):

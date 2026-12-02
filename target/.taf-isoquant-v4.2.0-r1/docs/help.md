@@ -1,4 +1,4 @@
-isoquant 4.1.0-r1
+isoquant 4.2.0-r1
 
 Purpose:
   Discover and quantify long-read transcripts; produce count tables,
@@ -17,14 +17,17 @@ Inputs and controls:
   --fastq / --bam       Long reads, or sorted and indexed alignments.
   --data_type          nanopore, pacbio_ccs or assembly.
   --analysis           quantification, transcript_discovery,
-                       exon_quantification and/or fusion.
+                       exon_quantification, fusion and/or velocity.
   --mode               Bulk or a supported single-cell/spatial chemistry.
   --barcode_whitelist  Text/gzip list, or auto to infer from input reads.
   --n_cells            Expected cell count or auto; no resource download.
-  --split_molecules    auto, true or false; replaces split-specific modes.
+  --split_molecules    auto, true or false; auto includes Visium HD.
+  --barcode2cellid      Barcode-to-cell mapping for spatial velocity.
+  --barcode2barcode     Barcode-to-spot mapping; reports mapped spot IDs.
+  --fl_data            Use only for genuinely full-length libraries.
   --threads            Worker threads (default 16).
   --output             Output directory; prefer a fresh directory.
-  --resume             Resume compatible 4.1.0 output, not older-version runs.
+  --resume             Resume compatible 4.2.0 output, not older-version runs.
   --force              Skip the existing-output warning; use with care.
   --index              Explicit reusable aligner index.
   --genedb_output      Directory for converted annotation databases.
@@ -32,9 +35,8 @@ Inputs and controls:
 View results:
   Open out/SAMPLE/SAMPLE.summary.html in a browser (offline, no server).
   Its plots and tables are static; summary_stats.json contains the data.
-  For per-gene PNG plots, request --large_output read_info read_assignments
-  read2transcripts during the run, or convert existing read information:
-  taf-isoquant python -m isoquant_lib.scripts.convert_read_info --read_info out/SAMPLE/SAMPLE.read_info.tsv.gz --format read_assignments --output out/SAMPLE/SAMPLE.read_assignments.tsv
+  For per-gene PNG plots, the visualizer reads the default read_info output
+  directly; no legacy read_assignments conversion is required.
   printf '%s\n' ENSG00000123456 > genes.txt
   taf-isoquant isoquant-visualize out --gene_list genes.txt --viz_output plots
 
@@ -42,6 +44,8 @@ Key outputs:
   isoquant.log; read-info tables; reference/discovered counts and TPM;
   transcript-model/extended GTF; optional exon/fusion/PolyA/TSS tables;
   grouped matrices and RNA velocity loom files when applicable.
+  Without --analysis, velocity defaults to 10x or barcode2cellid.
+  An explicit --analysis list must include velocity when you need it.
 
 Resources:
   Small PolyA/TSS models are bundled; no separate model installation.
@@ -66,8 +70,10 @@ Backends:
 Immediate notes:
   Existing output can be overwritten after a warning even without --force!
   Use plain/gzip text whitelists: upstream HDF5 whitelist loading is absent.
-  --cage is not supported upstream. Do not resume pre-4.1.0 partial runs.
+  --cage is not supported upstream. Do not resume pre-4.2.0 partial runs.
   Large projects need appropriate RAM, storage and thread allocation.
+  Keep literal quotes for paths with spaces through command mode, e.g.
+  --output "'output with spaces'" (see README for quoting details).
   Review report command-line paths before sharing reports.
 
 More help:

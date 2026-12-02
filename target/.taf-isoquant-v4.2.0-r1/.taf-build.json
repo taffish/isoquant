@@ -1,0 +1,6 @@
+{
+  "artifact": "taf-isoquant-v4.2.0-r1",
+  "schema": "taffish.build/v1",
+  "source_sha256": "910f4d2ba5b6fad932c9c5e169087715477354180d36ff75ab8af945ad0c4cac",
+  "wrapper_sha256": "c19289c857ead75825b909c9ecd6f3f0e99999772b0db5f48a8ca26b7ae254d6"
+}

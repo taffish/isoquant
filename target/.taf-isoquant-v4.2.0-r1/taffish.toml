@@ -1,7 +1,7 @@
 [package]
 name = "isoquant"
 kind = "tool"
-version = "4.1.0"
+version = "4.2.0"
 release = 1
 license = "Apache-2.0"
 main = "src/main.taf"
@@ -17,7 +17,7 @@ pipe = true
 command_mode = true
 
 [container]
-image = "ghcr.io/taffish/isoquant:4.1.0-r1"
+image = "ghcr.io/taffish/isoquant:4.2.0-r1"
 dockerfile = "docker/Dockerfile"
 build_platforms = "linux/amd64,linux/arm64"
 
@@ -32,10 +32,10 @@ name = "IsoQuant"
 type = "github"
 repo = "ablab/IsoQuant"
 homepage = "https://ablab.github.io/IsoQuant/"
-release_url = "https://github.com/ablab/IsoQuant/releases/tag/v4.1.0"
-downloads = "https://github.com/ablab/IsoQuant/releases/download/v4.1.0/IsoQuant-4.1.0.tar.gz"
-version = "4.1.0"
-commit = "c4462c8d9fa72557b7357a840cc6897563a88e45"
+release_url = "https://github.com/ablab/IsoQuant/releases/tag/v4.2.0"
+downloads = "https://github.com/ablab/IsoQuant/releases/download/v4.2.0/IsoQuant-4.2.0.tar.gz"
+version = "4.2.0"
+commit = "ee2e84387f632f83aa91384ea3c9b1415e121f97"
 license = "GPL-2.0-only"
 citation = "Prjibelski AD, Mikheenko A, Joglekar A, et al. Accurate isoform discovery with IsoQuant using long reads. Nature Biotechnology. 2023;41:915-918."
 doi = "10.1038/s41587-022-01565-y"

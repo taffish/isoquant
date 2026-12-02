@@ -1,6 +1,6 @@
 --- a/isoquant.py
 +++ b/isoquant.py
-@@ -1203,15 +1203,16 @@ def prepare_reference_genome(args):
+@@ -1350,16 +1350,17 @@
      if not args.needs_reference:
          return
      logger.info("Reading reference genome from %s" % args.reference)
@@ -24,3 +24,4 @@
 +        shutil.copy2(adjacent_fai, args.fai_file_name)
  
      low_ext = outer_ext.lower()
+     if low_ext in ['.gz', '.gzip', '.bgz']:

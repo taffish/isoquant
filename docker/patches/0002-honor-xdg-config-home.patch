@@ -1,6 +1,6 @@
 --- a/isoquant.py
 +++ b/isoquant.py
-@@ -1154,7 +1154,8 @@
+@@ -1277,7 +1277,8 @@
  
  
  def set_configs_directory(args):

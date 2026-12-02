@@ -4,9 +4,9 @@ FROM python:3.12-slim-bookworm@sha256:782412e85d0f0984994c290652577d4018aff08145
 
 # Release assets can disappear; check the official tag/asset identity on 404 or
 # checksum failure. Do not bypass verification or silently substitute latest.
-ARG ISOQUANT_VERSION=4.1.0
-ARG ISOQUANT_TARBALL_URL=https://github.com/ablab/IsoQuant/releases/download/v4.1.0/IsoQuant-4.1.0.tar.gz
-ARG ISOQUANT_TARBALL_SHA256=04bdc504ae63bdf777aac4dc04109b60f477ea4d157ff928a96c784a12d968da
+ARG ISOQUANT_VERSION=4.2.0
+ARG ISOQUANT_TARBALL_URL=https://github.com/ablab/IsoQuant/releases/download/v4.2.0/IsoQuant-4.2.0.tar.gz
+ARG ISOQUANT_TARBALL_SHA256=2393ffbf728bec4b04f6bfc30866362e1f8b44788d8484ee1025926ef290c376
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONNOUSERSITE=1
@@ -54,12 +54,12 @@ RUN set -eux; \
     mkdir -p src; \
     tar -xzf isoquant.tar.gz -C src --strip-components=1; \
     test "$(cat src/VERSION)" = "${ISOQUANT_VERSION}"; \
-    echo '22c8c901dcca3142ed02e237d23e0dd97287bc1079ce0af564b104f0badbf7d4  /tmp/isoquant-fai.patch' | sha256sum -c -; \
-    patch --batch -d src -p1 < /tmp/isoquant-fai.patch; \
-    echo '59f4d0034d8b782a248ed1df61b2b771fea74e66cbb9a1f3d728f96d29b212a7  src/isoquant.py' | sha256sum -c -; \
-    echo '03d60b6eb46d5b74dead6c38402a9429a6611bcf4238079c0a390d4a06bd824e  /tmp/isoquant-xdg.patch' | sha256sum -c -; \
-    patch --batch -d src -p1 < /tmp/isoquant-xdg.patch; \
-    echo 'b8da182cb032fa3a79039d0b09a2136b10ac12ef663c8fdcf802c55933e7c740  src/isoquant.py' | sha256sum -c -; \
+    echo 'e26b940c417b92e184238d7b1d436fcec26a58128f41563719a29f33d906382d  /tmp/isoquant-fai.patch' | sha256sum -c -; \
+    patch --batch --fuzz=0 -d src -p1 < /tmp/isoquant-fai.patch; \
+    echo '512be180ebf4f56e41cabb89b75809b1433a3cbd2086c94d0e175403ce259da1  src/isoquant.py' | sha256sum -c -; \
+    echo '621eb7cd14324f22370a74d7352369ed0b0fdb15c764d850dce3fbace996b2d5  /tmp/isoquant-xdg.patch' | sha256sum -c -; \
+    patch --batch --fuzz=0 -d src -p1 < /tmp/isoquant-xdg.patch; \
+    echo '8a0054e6f2d8810cb292288abf63107c324805560e710d4f8adc80c71ea44dfc  src/isoquant.py' | sha256sum -c -; \
     python -m venv "${ISOQUANT_PYTHON}"; \
     python -m pip install --no-cache-dir \
       "pip==26.0.1" \
@@ -72,8 +72,13 @@ RUN set -eux; \
     mkdir -p \
       /opt/isoquant/share/doc/isoquant/manual \
       /opt/isoquant/share/licenses/isoquant \
+      /opt/isoquant/share/licenses/xgboost \
       /opt/isoquant/share/testdata; \
     cp src/LICENSE src/GPL2.txt /opt/isoquant/share/licenses/isoquant/; \
+    curl --retry 5 --retry-delay 2 --retry-all-errors -fsSL \
+      https://raw.githubusercontent.com/dmlc/xgboost/v2.1.4/LICENSE \
+      -o /opt/isoquant/share/licenses/xgboost/LICENSE; \
+    echo 'b96f9cead5f4ea4c0a217bd9d879427443a353598fb72694f2d8c4428b53a6af  /opt/isoquant/share/licenses/xgboost/LICENSE' | sha256sum -c -; \
     cp src/README.md src/changelog.md src/VERSION /opt/isoquant/share/doc/isoquant/; \
     cp -a src/docs/. /opt/isoquant/share/doc/isoquant/manual/; \
     printf '%s\n' \
@@ -81,11 +86,12 @@ RUN set -eux; \
       "Base image: python:3.12-slim-bookworm@sha256:782412e85d0f0984994c290652577d4018aff08145c85b262bb63dc0c7522254" \
       "Source: ${ISOQUANT_TARBALL_URL}" \
       "SHA256: ${ISOQUANT_TARBALL_SHA256}" \
-      "TAFFISH patch SHA256: 22c8c901dcca3142ed02e237d23e0dd97287bc1079ce0af564b104f0badbf7d4 (copy/rebuild pyfaidx FAI in the output directory without modifying the input)" \
-      "TAFFISH patch SHA256: 03d60b6eb46d5b74dead6c38402a9429a6611bcf4238079c0a390d4a06bd824e (honor XDG_CONFIG_HOME for the IsoQuant path registry)" \
-      "Patched isoquant.py SHA256: b8da182cb032fa3a79039d0b09a2136b10ac12ef663c8fdcf802c55933e7c740" \
+      "TAFFISH patch SHA256: e26b940c417b92e184238d7b1d436fcec26a58128f41563719a29f33d906382d (copy/rebuild pyfaidx FAI in the output directory without modifying the input)" \
+      "TAFFISH patch SHA256: 621eb7cd14324f22370a74d7352369ed0b0fdb15c764d850dce3fbace996b2d5 (honor XDG_CONFIG_HOME for the IsoQuant path registry)" \
+      "Patched isoquant.py SHA256: 8a0054e6f2d8810cb292288abf63107c324805560e710d4f8adc80c71ea44dfc" \
       "Python: 3.12" \
       "XGBoost runtime: xgboost-cpu 2.1.4; IsoQuant uses CPU model inference and exposes no GPU-only analysis mode." \
+      "XGBoost license: https://raw.githubusercontent.com/dmlc/xgboost/v2.1.4/LICENSE (SHA256 b96f9cead5f4ea4c0a217bd9d879427443a353598fb72694f2d8c4428b53a6af)." \
       "Scikit-learn runtime: 1.7.2; newer 1.9 releases removed the estimator API used by XGBoost 2.1.4 model loading." \
       "XGBoost system runtime: Debian libtbb12 is included for the x86_64 xgboost-cpu wheel; the aarch64 wheel does not link it." \
       "External aligners: Debian bookworm minimap2, samtools, STAR, and STARlong are installed in the runtime stage." \

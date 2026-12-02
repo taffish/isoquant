@@ -7,11 +7,11 @@ Package identity:
 - name: `isoquant`
 - command: `taf-isoquant`
 - kind: `tool`
-- TAFFISH version: `4.1.0-r1`
+- TAFFISH version: `4.2.0-r1`
 - TAFFISH app license: Apache-2.0
-- upstream release: `ablab/IsoQuant` `v4.1.0`
-- runtime version: `IsoQuant 4.1.0`
-- container image: `ghcr.io/taffish/isoquant:4.1.0-r1`
+- upstream release: `ablab/IsoQuant` `v4.2.0`
+- runtime version: `IsoQuant 4.2.0`
+- container image: `ghcr.io/taffish/isoquant:4.2.0-r1`
 - native platforms: `linux/amd64`, `linux/arm64`
 - default upstream command: `isoquant`
 
@@ -34,14 +34,14 @@ sorted and indexed BAM. A reference genome is required; a reference gene
 annotation is optional for transcript discovery and required by analyses that
 compare against or quantify reference features.
 
-This image installs the official IsoQuant `4.1.0` release asset with its
+This image installs the official IsoQuant `4.2.0` release asset with its
 published SHA256. The Python 3.12 environment is version-locked, and the image
 includes minimap2, samtools, STAR and STARlong so upstream raw-read alignment
 paths do not borrow tools from the host.
 
 ## Scope
 
-The app supports the IsoQuant 4.1 command surface for:
+The app supports the IsoQuant 4.2 command surface for:
 
 - bulk reference-guided and annotation-free transcript discovery
 - reference gene and transcript quantification
@@ -60,6 +60,16 @@ The app supports the IsoQuant 4.1 command surface for:
 - spliced/unspliced/ambiguous RNA velocity counts and loom export
 - per-experiment standalone HTML/JSON run summaries
 - IsoQuant result visualization
+
+Version 4.2 adds `--barcode2cellid` for per-cell spatial velocity, reports
+mapped spot IDs with `--barcode2barcode`, and resolves UMI ambiguity within
+spots. `--split_molecules auto` now also splits Visium HD concatenated reads.
+Without an explicit `--analysis` selection, velocity is enabled by default
+for 10x or with `--barcode2cellid`; other modes
+must request `--analysis velocity` explicitly and provide valid grouping.
+`--fl_data` changes full-length isoform reconstruction; use it only when the
+library is genuinely full-length. These are upstream semantics, not packaging
+algorithm changes.
 
 The image does not bundle reference genomes, gene annotations, barcode
 whitelists, short-read alignments or production sequencing data. Those are
@@ -86,7 +96,7 @@ production databases.
 ## Runtime Write Map
 
 The image installation under `/opt/isoquant` is immutable at runtime. IsoQuant
-4.1.0 creates four small path registries at startup; this release makes it honor
+4.2.0 creates four small path registries at startup; this release makes it honor
 `XDG_CONFIG_HOME` and points that path, `HOME`, Matplotlib, Numba and the other
 XDG scratch/cache paths below `/tmp`. Initialization therefore remains
 temporary even when TAFFISH passes the host HOME into a read-only SIF or
@@ -191,15 +201,10 @@ taf-isoquant isoquant-detect-barcodes \
   --output sample
 ```
 
-The 4.1 visualizer consumes legacy `*.read_assignments.tsv`. Request that file
-during the main run with `--large_output read_info read_assignments
-read2transcripts`, or convert a default `read_info` result before plotting:
+The 4.2 visualizer reads the default `*.read_info.tsv.gz` directly. No legacy
+`read_assignments` conversion or extra output selection is needed:
 
 ```sh
-taf-isoquant python -m isoquant_lib.scripts.convert_read_info \
-  --read_info isoquant-out/SAMPLE/SAMPLE.read_info.tsv.gz \
-  --format read_assignments \
-  --output isoquant-out/SAMPLE/SAMPLE.read_assignments.tsv
 printf '%s\n' ENSG00000123456 > genes.txt
 taf-isoquant isoquant-visualize \
   isoquant-out \
@@ -251,6 +256,10 @@ shell fragments containing shell variables; do not rely on several layers of
 `sh -c` interpolation. The validation uses the real generated wrapper, not
 only direct container commands, for path/argument boundaries.
 
+Use explicit input files. The generated container shell uses standard input
+for command delivery; piping data to the wrapper is not an IsoQuant input
+interface. Redirect or save the data to a project-visible file first.
+
 ## Inputs
 
 | Input | Meaning | Notes |
@@ -287,8 +296,8 @@ and `--mode`, important outputs include:
 - `SAMPLE.summary.html` and `SAMPLE.summary_stats.json` with run QC and counts
 
 Use `--large_output` to control large per-read files. Use `--resume` only with
-an unfinished compatible 4.1.0 run; old-version unfinished runs cannot be resumed
-by 4.1.0. **Without `--force`, an existing output still gets overwritten after
+an unfinished compatible 4.2.0 run; old-version unfinished runs cannot be resumed
+by 4.2.0. **Without `--force`, an existing output still gets overwritten after
 a warning and a nine-second countdown.** `--force` skips that warning; it is not
 a prerequisite for replacement. Always choose a fresh output directory unless
 reuse or replacement is deliberate. This is unchanged upstream behavior.
@@ -306,7 +315,7 @@ Python package lock and Debian runtime tools.
 
 No database/model download helper or fixed container database mount is
 required. The small PolyA/TSS JSON models are fixed assets of the official
-v4.1.0 distribution and stay in the image. Reference genomes, annotations,
+v4.2.0 distribution and stay in the image. Reference genomes, annotations,
 barcode whitelists and sequencing data are project-specific scientific inputs,
 not canonical assets published by IsoQuant, so the app does not auto-download or
 auto-select them. A minimap2 index or converted gffutils database is also tied
@@ -345,7 +354,9 @@ removing an IsoQuant feature. Scikit-learn is fixed at 1.7.2 to retain the
 estimator interface required by XGBoost 2.1.4; unbounded resolution to
 scikit-learn 1.9 breaks the bundled model-loading path. Debian `libtbb12`
 closes the x86_64 wheel's architecture-specific dynamic-library dependency;
-the aarch64 wheel does not link TBB.
+the aarch64 wheel does not link TBB. The CPU wheels only declare Apache-2.0
+in their metadata; the image also carries the checksum-verified official
+2.1.4 license at `/opt/isoquant/share/licenses/xgboost/LICENSE`.
 
 ## Boundaries
 
@@ -356,12 +367,12 @@ the aarch64 wheel does not link TBB.
 - Single-cell, spatial and fusion command surfaces and dependencies are
   included; the quick smoke does not reproduce every protocol or validate
   biological accuracy on production data.
-- IsoQuant 4.1.0 itself rejects the hidden `--cage` option as unsupported.
+- IsoQuant 4.2.0 itself rejects the hidden `--cage` option as unsupported.
   Barcode whitelists must be text or gzip-compressed text: its HDF5 loader is
   also explicitly unimplemented upstream. `h5py` is now installed for loom export,
   but this does not implement the upstream HDF5 whitelist reader.
-- The smoke converts the official toy `read_info` output to the legacy format
-  consumed by `isoquant-visualize` and checks real PNG outputs. It does not
+- The smoke passes the official toy `read_info` output directly to the 4.2
+  `isoquant-visualize` and checks real PNG outputs. It does not
   treat one synthetic plot or barcode helper help as protocol validation.
 - No network resource is needed by the normal smoke. Real references,
   annotations and whitelists remain user-managed inputs.
@@ -371,9 +382,11 @@ the aarch64 wheel does not link TBB.
   JavaScript runtime, listening port or GUI process is needed. Open the generated
   `SAMPLE.summary.html` in a browser. Tables and plots are static (no filter,
   tooltip or download controls). Report footers contain command-line paths, so
-  review them before sharing. Service/noVNC lifecycle checks do not apply.
-  IsoQuant v4.1.0 declares only a `test` package extra, and the upstream
-  organization exposes no separate official IsoQuant GUI companion repository.
+  review them before sharing. Very long unbroken sample names can require
+  horizontal scrolling in a narrow window. Service/noVNC lifecycle checks do not apply.
+  IsoQuant v4.2.0 declares only a `test` package extra. Its installation and
+  visualization documentation recommends the included batch plotting entry,
+  not a separate GUI service or companion application.
 
 ## Troubleshooting
 
@@ -391,62 +404,46 @@ the aarch64 wheel does not link TBB.
 
 The smoke suite checks:
 
-- exact IsoQuant `4.1.0` runtime and locked Python imports
+- exact IsoQuant `4.2.0` runtime and locked Python imports
 - `isoquant`, barcode helper and visualizer help surfaces
 - minimap2, samtools, STAR and STARlong runtime identities
 - packaged annotation/count/read-info/Visium/BAM helper modules
 - upstream `isoquant --test` on bundled reads, reference and annotation
 - minimap2-to-samtools alignment, BAM indexing, transcript-model GTF and count output
-- read-info conversion and real `isoquant-visualize` PNG output
+- direct read-info input and real `isoquant-visualize` PNG output
 - actual upstream loom exporter on synthetic counts with layer/value checks
 - actual pipeline HTML/JSON summary, embedded SVG plots and offline resources
 - dynamic-library resolution for installed Python extension modules
 
 The full pipeline test is run offline and independently in a fresh container.
 It is integration coverage, not a benchmark or a scientific validation of all
-IsoQuant 4.1 modes.
+IsoQuant 4.2 modes.
 
-Validation snapshot (2026-10-21):
+Native ARM64 Docker/Podman and native amd64 Docker/Podman/Apptainer were
+validated using this candidate's real generated wrapper. Coverage includes
+read-only/non-root operation, all four bundled models, explicit shared
+references and reused indices/databases, 10x/spatial loom values, full-length
+input, interrupted-run recovery, idempotent resume and damaged-checkpoint
+rejection without changing existing count outputs. Final report display and
+documentation are separate acceptance gates; this is not production-data
+scientific validation. Detailed commands, failures and accepted receipts live
+in maintainer evidence, not installed help.
 
-| Gate | Current candidate evidence |
-| --- | --- |
-| Native builds | amd64 and arm64 rebuilt with fixed BuildKit 0.33.1, canonical app-root context, lightweight build-time checks |
-| Direct offline smoke | 273 independent probes on the rebuilt images: combined exist, 16 individual exist, four tests; D/P normal, read-only and nonroot read-only on both native platforms, plus amd64 SIF |
-| xjp native amd64 | Docker, rootless Podman and ordinary-user Apptainer: 147 exact probes and 93 actual-wrapper checks passed |
-| Native arm64 | Docker and Podman: 126 exact probes and 62 actual-wrapper checks passed; Apptainer not separately validated |
-| Final-image permissions | Nonzero UID, no DAC-bypass capabilities, full parent-directory/symlink inspection and bad-mode negative test passed |
-| Persistent paths | Read-only reference with/without adjacent FAI, output ownership, existing-output warning, resume and explicit index/DB reuse |
-| New functionality | Actual upstream loom export, synthetic-barcode pipeline producing loom, HTML/JSON/SVG and PNG checks |
-| Static browser report | Offline structural checks passed; maintainer confirmed the generated report's plots, tables and narrow-window display |
-| Metadata/docs | taf check, docs checker (83 lines, no warnings), stable upstream and publish dry-run passed; no actual publication |
-
-The candidate is **ready for manual publication**, not yet published. All five
-tested wrapper combinations passed 26 primary and five additional checks each
-(155 checks total). An earlier Docker Desktop file-sharing failure required an
-authorized recovery. In the final fixed-builder rerun, one ARM64 Podman client
-timed out on a STAR existence probe without leaving a container; the entire
-21-probe nonroot layer was rerun successfully, followed by all 31 wrapper checks.
-The original failure receipt is retained. No app code or assertion was changed
-to bypass either engine issue; no backend exception is claimed.
-ARM64 Apptainer is not separately combination-tested: native ARM64 functionality
-and the read-only Apptainer backend have separate evidence; this is not an ARM64
-SIF PASS. Tests are not full production/protocol or biological validation.
-
-Docker image inspect reports 762,984,273 bytes (amd64) and 802,090,798 bytes
-(arm64). The installed environment is about 592/624 MiB respectively, dominated
-by LLVM/Numba, SciPy, pysam and scientific Python runtime libraries. Build tools,
-pip caches, static archives and test/benchmark trees are excluded or cleaned in
-the builder/final stages. Runtime setuptools remains because loompy declares it.
+Native uncompressed image sizes are 763,187,083 bytes (amd64) and 802,306,752
+bytes (arm64), about 0.20 MB and 0.22 MB above the previous candidate. The
+Python scientific environment dominates the image; no production database or
+GPU runtime is bundled. These are local engine sizes, not registry transfer sizes.
 
 ## Build Provenance and Packaging Patches
 
-The official v4.1.0 asset SHA256 is
-`04bdc504ae63bdf777aac4dc04109b60f477ea4d157ff928a96c784a12d968da`.
-The source tag points to `c4462c8d9fa72557b7357a840cc6897563a88e45`.
+The official v4.2.0 asset SHA256 is
+`2393ffbf728bec4b04f6bfc30866362e1f8b44788d8484ee1025926ef290c376`.
+The source tag points to `ee2e84387f632f83aa91384ea3c9b1415e121f97`.
 The two inherited, checksum-pinned patches only redirect generated FAI files
-and the path registry; no analysis algorithm is modified. Both patch files are
-unchanged from 4.0.0-r2, and the resulting `isoquant.py` SHA256 is
-`b8da182cb032fa3a79039d0b09a2136b10ac12ef663c8fdcf802c55933e7c740`.
+and the path registry; no analysis algorithm is modified. The patch operations are
+unchanged from 4.0.0-r2; their line/context headers were regenerated against
+4.2.0 for zero-fuzz GNU patch compatibility. The resulting `isoquant.py` SHA256 is
+`8a0054e6f2d8810cb292288abf63107c324805560e710d4f8adc80c71ea44dfc`.
 
 Source/license texts and Python/Debian package inventories remain under
 `/opt/isoquant/share`. The base digest and version lock constrain inputs, but
